@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useFormState, useFormStatus } from 'react-dom';
 import { analyzeContract } from '@/lib/actions';
-import { Loader2, Sparkles, AlertTriangle, ShieldCheck, ShieldAlert, ShieldX, Printer } from 'lucide-react';
+import { Loader2, Sparkles, AlertTriangle, ShieldCheck, ShieldAlert, ShieldX, Printer, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import type { AssessContractRiskOutput } from '@/ai/flows/assess-contract-risk';
@@ -59,13 +59,25 @@ const RiskBadge = ({ score }: { score: 'Low' | 'Medium' | 'High' }) => {
 export function ContractAnalyzer() {
   const [state, formAction] = useFormState(analyzeContract, initialState);
   const [contractText, setContractText] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+        const text = await file.text();
+        setContractText(text);
+    }
+    if (event.target) {
+      event.target.value = '';
+    }
+  };
 
   return (
     <div className="grid gap-6">
       <Card className="no-print">
         <CardHeader>
           <CardTitle>Contract Analysis</CardTitle>
-          <CardDescription>Paste your contract text below to get an AI-powered risk assessment and explanation.</CardDescription>
+          <CardDescription>Paste your contract text below, or upload a document to get an AI-powered risk assessment and explanation.</CardDescription>
         </CardHeader>
         <CardContent>
           <form action={formAction} className="grid gap-4">
@@ -77,7 +89,21 @@ export function ContractAnalyzer() {
               onChange={(e) => setContractText(e.target.value)}
               required
             />
-            <div className="flex justify-end">
+            <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
+                <div>
+                    <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()}>
+                        <Upload className="mr-2 h-4 w-4" />
+                        Upload Document
+                    </Button>
+                    <input
+                        type="file"
+                        ref={fileInputRef}
+                        onChange={handleFileChange}
+                        className="hidden"
+                        accept=".txt,.md"
+                    />
+                    <p className="text-xs text-muted-foreground mt-2">Supported formats: .txt, .md</p>
+                </div>
               <SubmitButton />
             </div>
           </form>
