@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useRef, useActionState } from 'react';
+import * as pdfjs from 'pdfjs-dist';
+import mammoth from 'mammoth';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -11,6 +13,10 @@ import { Badge } from '@/components/ui/badge';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import type { AssessContractRiskOutput } from '@/ai/flows/assess-contract-risk';
 import { AlternativeClauseSuggestion } from './alternative-clause-suggestion';
+
+if (typeof window !== 'undefined') {
+  pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
+}
 
 const initialState: {
   data: AssessContractRiskOutput | null;
@@ -64,8 +70,31 @@ export function ContractAnalyzer() {
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-        const text = await file.text();
-        setContractText(text);
+        let text = '';
+        try {
+          if (file.type === 'application/pdf') {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjs.getDocument(arrayBuffer).promise;
+            let fullText = '';
+            for (let i = 1; i <= pdf.numPages; i++) {
+              const page = await pdf.getPage(i);
+              const content = await page.getTextContent();
+              const pageText = content.items.map(item => ('str' in item ? item.str : '')).join(' ');
+              fullText += pageText + '\n\n';
+            }
+            text = fullText;
+          } else if (file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await mammoth.extractRawText({ arrayBuffer });
+            text = result.value;
+          } else { // txt, md, etc.
+            text = await file.text();
+          }
+          setContractText(text);
+        } catch (error) {
+          console.error('Error parsing file:', error);
+          // You could use a toast notification here to inform the user
+        }
     }
     if (event.target) {
       event.target.value = '';
@@ -100,9 +129,9 @@ export function ContractAnalyzer() {
                         ref={fileInputRef}
                         onChange={handleFileChange}
                         className="hidden"
-                        accept=".txt,.md"
+                        accept=".txt,.md,.pdf,.docx"
                     />
-                    <p className="text-xs text-muted-foreground mt-2">Supported formats: .txt, .md</p>
+                    <p className="text-xs text-muted-foreground mt-2">Supported formats: .txt, .md, .pdf, .docx</p>
                 </div>
               <SubmitButton />
             </div>
@@ -146,6 +175,59 @@ export function ContractAnalyzer() {
                     </CardContent>
                 </Card>
 
+                {state.data.extractedData && (
+                  <Card>
+                      <CardHeader>
+                          <CardTitle>Extracted Key Information</CardTitle>
+                      </CardHeader>
+                      <CardContent className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 text-sm">
+                          {state.data.extractedData.parties?.length > 0 && (
+                              <div>
+                                  <h4 className="font-semibold">Parties</h4>
+                                  <ul className="list-disc list-inside text-muted-foreground">
+                                      {state.data.extractedData.parties.map((p, i) => <li key={i}>{p}</li>)}
+                                  </ul>
+                              </div>
+                          )}
+                          {state.data.extractedData.effectiveDate && (
+                              <div>
+                                  <h4 className="font-semibold">Effective Date</h4>
+                                  <p className="text-muted-foreground">{state.data.extractedData.effectiveDate}</p>
+                              </div>
+                          )}
+                          {state.data.extractedData.jurisdiction && (
+                              <div>
+                                  <h4 className="font-semibold">Jurisdiction / Governing Law</h4>
+                                  <p className="text-muted-foreground">{state.data.extractedData.jurisdiction}</p>
+                              </div>
+                          )}
+                           {state.data.extractedData.financialAmounts && state.data.extractedData.financialAmounts.length > 0 && (
+                              <div>
+                                  <h4 className="font-semibold">Financial Amounts</h4>
+                                  <ul className="list-disc list-inside text-muted-foreground">
+                                      {state.data.extractedData.financialAmounts.map((p, i) => <li key={i}>{p}</li>)}
+                                  </ul>
+                              </div>
+                          )}
+                           {state.data.extractedData.liabilities && state.data.extractedData.liabilities.length > 0 && (
+                              <div className="sm:col-span-1 lg:col-span-1">
+                                  <h4 className="font-semibold">Liabilities</h4>
+                                  <ul className="list-disc list-inside text-muted-foreground">
+                                      {state.data.extractedData.liabilities.map((p, i) => <li key={i}>{p}</li>)}
+                                  </ul>
+                              </div>
+                          )}
+                          {state.data.extractedData.terminationConditions && (
+                              <div className="sm:col-span-2 lg:col-span-3">
+                                  <h4 className="font-semibold">Termination Conditions</h4>
+                                  <p className="text-muted-foreground whitespace-pre-wrap">{state.data.extractedData.terminationConditions}</p>
+                              </div>
+                          )}
+                      </CardContent>
+                  </Card>
+                )}
+
+
                 <Card>
                     <CardHeader>
                     <CardTitle>Clause-by-Clause Analysis</CardTitle>
@@ -161,16 +243,33 @@ export function ContractAnalyzer() {
                                 </div>
                             </AccordionTrigger>
                             <AccordionContent className="space-y-4 pt-4">
-                            <div>
-                                <h4 className="font-semibold mb-1">Original Clause</h4>
-                                <p className="font-mono text-sm text-muted-foreground bg-muted/50 p-3 rounded-md">{clause.clauseText}</p>
-                            </div>
-                            <div>
+                            
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              <div>
+                                  <h4 className="font-semibold mb-1">Original Clause</h4>
+                                  <p className="font-mono text-sm text-muted-foreground bg-muted/50 p-3 rounded-md">{clause.clauseText}</p>
+                              </div>
+                              <div>
                                 <h4 className="font-semibold mb-1">Explanation</h4>
                                 <p>{clause.explanation}</p>
+                              </div>
                             </div>
+                            
+                            <div className="space-y-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h4 className="font-semibold">Clause Type:</h4>
+                                    <Badge variant="secondary">{clause.clauseType}</Badge>
+                                </div>
+                                {clause.tags?.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h4 className="font-semibold">Tags:</h4>
+                                        {clause.tags.map(tag => <Badge key={tag} variant="outline">{tag}</Badge>)}
+                                    </div>
+                                )}
+                            </div>
+
                             {(clause.riskScore === 'Medium' || clause.riskScore === 'High') && (
-                                <div className="no-print">
+                                <div className="no-print border-t pt-4">
                                     <AlternativeClauseSuggestion 
                                         contractText={contractText}
                                         clauseText={clause.clauseText}
