@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useActionState } from 'react';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { useFormState, useFormStatus } from 'react-dom';
+import { useFormStatus } from 'react-dom';
 import { analyzeContract } from '@/lib/actions';
 import { Loader2, Sparkles, AlertTriangle, ShieldCheck, ShieldAlert, ShieldX, Printer, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -57,7 +57,7 @@ const RiskBadge = ({ score }: { score: 'Low' | 'Medium' | 'High' }) => {
 
 
 export function ContractAnalyzer() {
-  const [state, formAction] = useFormState(analyzeContract, initialState);
+  const [state, formAction] = useActionState(analyzeContract, initialState);
   const [contractText, setContractText] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
